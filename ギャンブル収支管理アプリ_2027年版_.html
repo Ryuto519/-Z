@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ギャンブル収支">
+  <meta name="theme-color" content="#0f172a">
+  <title>ギャンブル収支管理アプリ（2027年版）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Hiragino Sans"', '"Hiragino Kaku Gothic ProN"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0c1220',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* カスタムスクロールバーとタッチ操作の最適化 */
+    html, body {
+      background-color: #090e1a;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .glass-panel {
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* iPhoneのセーフエリア対応 */
+    .pb-safe {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem);
+    }
+    @media (min-width: 1024px) {
+      .pb-safe {
+        padding-bottom: 2rem;
+      }
+    }
+    /* スムーズなフェードアニメーション */
+    .fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* input[type="date"] のアイコン色をダークテーマ用に調整 */
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30">
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 glass-panel border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 text-lg">
+          📊
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">収支マネージャー <span class="text-xs font-medium text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded-md ml-1">2027</span></h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">7種目対応・回収率＆天気でスマート管理</p>
+        </div>
+      </div>
+
+      <!-- ヘッダー右アクションボタン -->
+      <div class="flex items-center gap-2">
+        <button id="btnCopySummary" type="button" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-medium text-slate-200 border border-slate-700/80 transition cursor-pointer" title="収支サマリーをコピー">
+          <span>📋</span>
+          <span class="hidden sm:inline">サマリーコピー</span>
+        </button>
+        <button id="btnOpenDataModal" type="button" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-medium text-slate-200 border border-slate-700/80 transition cursor-pointer" title="データ管理・バックアップ">
+          <span>⚙️</span>
+          <span class="hidden sm:inline">データ管理</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-safe">
+
+    <!-- PC用メイングリッド (左: サマリー＆入力フォーム / 右: タブ＆分析ビュー) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 左カラム (PC: 4/12幅、スマホ: 上部に配置) -->
+      <aside class="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
+
+        <!-- 生涯クイックサマリーカード -->
+        <section class="rounded-2xl bg-gradient-to-br from-slate-800/90 to-slate-900 border border-slate-700/60 p-5 shadow-xl relative overflow-hidden">
+          <div class="absolute -right-6 -top-6 w-28 h-28 bg-sky-500/10 rounded-full blur-2xl pointer-events-none"></div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">生涯トータル収支</span>
+            <span id="quickWeatherBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300">
+              <span>—</span>
+            </span>
+          </div>
+          <div id="quickProfit" class="text-3xl font-extrabold tracking-tight text-white tabular-nums mb-4">
+            ¥0
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-700/50 text-center">
+            <div class="bg-slate-900/60 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 mb-0.5">投資合計</div>
+              <div id="quickInvest" class="text-xs sm:text-sm font-bold text-slate-200 tabular-nums truncate">¥0</div>
+            </div>
+            <div class="bg-slate-900/60 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 mb-0.5">回収合計</div>
+              <div id="quickReturn" class="text-xs sm:text-sm font-bold text-slate-200 tabular-nums truncate">¥0</div>
+            </div>
+            <div class="bg-slate-900/60 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 mb-0.5">回収率</div>
+              <div id="quickRate" class="text-xs sm:text-sm font-bold text-slate-200 tabular-nums">-</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 収支入力・編集フォーム -->
+        <section id="formSection" class="glass-panel rounded-2xl p-5 shadow-xl">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="formTitle" class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              新規収支を登録
+            </h2>
+            <button id="btnCancelEdit" type="button" class="hidden text-xs text-slate-400 hover:text-white underline cursor-pointer">
+              編集をキャンセル
+            </button>
+          </div>
+
+          <form id="recordForm" class="space-y-4">
+            <input type="hidden" id="editId" value="">
+
+            <!-- 日付 -->
+            <div>
+              <label for="inputDate" class="block text-xs font-medium text-slate-300 mb-1.5">日付</label>
+              <input type="date" id="inputDate" required
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 transition">
+            </div>
+
+            <!-- 対象ギャンブル選択 (7種) -->
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1.5">対象ギャンブル</label>
+              <div id="categorySelector" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
+                <!-- JSで動的生成 -->
+              </div>
+              <input type="hidden" id="inputCategory" value="boat">
+            </div>
+
+            <!-- 投資額・回収額 -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="inputInvest" class="block text-xs font-medium text-slate-300 mb-1.5">投資額 (円)</label>
+                <input type="number" id="inputInvest" min="0" step="1" inputmode="numeric" placeholder="0" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500 transition">
+              </div>
+              <div>
+                <label for="inputReturn" class="block text-xs font-medium text-slate-300 mb-1.5">回収額 (円)</label>
+                <input type="number" id="inputReturn" min="0" step="1" inputmode="numeric" placeholder="0" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 transition">
+              </div>
+            </div>
+
+            <!-- リアルタイム計算プレビュー -->
+            <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
+              <div class="flex items-center gap-1.5">
+                <span class="text-slate-400">収支:</span>
+                <span id="previewProfit" class="font-bold text-slate-200 tabular-nums">¥0</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-slate-400">回収率:</span>
+                <span id="previewRate" class="font-bold text-slate-200 tabular-nums">-</span>
+                <span id="previewWeather" class="text-sm"></span>
+              </div>
+            </div>
+
+            <!-- メモ -->
+            <div>
+              <label for="inputMemo" class="block text-xs font-medium text-slate-300 mb-1.5">メモ（任意・レース名や台番号など）</label>
+              <input type="text" id="inputMemo" maxlength="120" placeholder="例: SGグランプリ 3連単的中"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 transition">
+            </div>
+
+            <!-- 送信ボタン -->
+            <button type="submit" id="btnSubmit"
+              class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.98] text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition cursor-pointer">
+              登録する
+            </button>
+          </form>
+        </section>
+      </aside>
+
+      <!-- 右カラム (PC: 8/12幅、スマホ: 下部) -->
+      <section class="lg:col-span-8 space-y-5">
+
+        <!-- PC・タブレット用タブナビゲーション -->
+        <nav class="hidden sm:flex items-center gap-1.5 p-1.5 rounded-2xl glass-panel overflow-x-auto no-scrollbar" aria-label="表示切り替えタブ">
+          <button data-tab="daily" class="tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer">📅 日別</button>
+          <button data-tab="monthly" class="tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer">📆 月別</button>
+          <button data-tab="yearly" class="tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer">📈 年別</button>
+          <button data-tab="lifetime" class="tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer">🏆 生涯</button>
+          <button data-tab="category" class="tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer">🎯 種目別</button>
+        </nav>
+
+        <!-- タブコンテンツ表示エリア -->
+        <div id="viewContainer" class="fade-in space-y-5">
+          <!-- JSで各タブの内容をレンダリング -->
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- スマホ用 下部固定ナビゲーション -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-30 glass-panel border-t border-slate-800/90 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] flex items-center justify-around">
+    <button data-tab="daily" class="mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition">
+      <span class="text-base">📅</span><span>日別</span>
+    </button>
+    <button data-tab="monthly" class="mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition">
+      <span class="text-base">📆</span><span>月別</span>
+    </button>
+    <button data-tab="yearly" class="mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition">
+      <span class="text-base">📈</span><span>年別</span>
+    </button>
+    <button data-tab="lifetime" class="mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition">
+      <span class="text-base">🏆</span><span>生涯</span>
+    </button>
+    <button data-tab="category" class="mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition">
+      <span class="text-base">🎯</span><span>種目別</span>
+    </button>
+  </nav>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-[90%] max-w-sm"></div>
+
+  <!-- データ管理モーダル -->
+  <div id="dataModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-700/80 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">⚙️ データ管理・バックアップ</h3>
+        <button id="btnCloseDataModal" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-400 mb-5 leading-relaxed">
+        データはお使いのブラウザ（localStorage）に自動保存されています。スマホとPC間でのデータ移行にはJSONエクスポート／インポートをご利用ください。
+      </p>
+
+      <div class="space-y-3">
+        <!-- エクスポート -->
+        <button id="btnExportJson" type="button" class="w-full py-3 px-4 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+          <span>📥</span> JSONファイルをエクスポート
+        </button>
+
+        <!-- インポート -->
+        <label class="w-full py-3 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+          <span>📤</span> JSONファイルをインポート
+          <input type="file" id="inputImportJson" accept="application/json,.json" class="hidden">
+        </label>
+
+        <div class="border-t border-slate-700/70 my-4"></div>
+
+        <!-- リセット -->
+        <button id="btnAskReset" type="button" class="w-full py-3 px-4 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/40 text-rose-300 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+          <span>🗑️</span> すべてのデータをリセット
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認ダイアログモーダル (alert / confirm の代替) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-700/80 fade-in">
+      <h3 id="confirmTitle" class="text-base font-bold text-white mb-2">確認</h3>
+      <p id="confirmMessage" class="text-xs text-slate-300 mb-6 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="btnConfirmCancel" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition cursor-pointer">キャンセル</button>
+        <button id="btnConfirmOk" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition cursor-pointer">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ギャンブル収支管理アプリ（2027年版）
+     * 単一HTML・外部ライブラリ不要・localStorage永続化
+     */
+    (function () {
+      'use strict';
+
+      // === 定数定義：対象7種目 ===
+      const CATEGORIES = [
+        { id: 'boat',     name: 'ボートレース', icon: '🚤', color: '#0ea5e9', badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+        { id: 'horse',    name: '競馬',         icon: '🏇', color: '#10b981', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+        { id: 'keirin',   name: '競輪',         icon: '🚴', color: '#f59e0b', badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+        { id: 'pachinko', name: 'パチンコ',     icon: '🎯', color: '#ec4899', badgeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/30' },
+        { id: 'slot',     name: 'スロット',     icon: '🎰', color: '#a855f7', badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+        { id: 'lottery',  name: '宝くじ',       icon: '🎟️', color: '#f97316', badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/30' },
+        { id: 'auto',     name: 'オートレース', icon: '🏍️', color: '#ef4444', badgeClass: 'bg-red-500/15 text-red-300 border-red-500/30' },
+      ];
+
+      const STORAGE_KEY = 'gambling_ledger_2027_v1';
+
+      // === アプリ状態 ===
+      let records = [];
+      let currentTab = 'daily';
+      let selectedYear = new Date().getFullYear();
+      let selectedMonth = new Date().getMonth() + 1; // 1-12
+      let confirmCallback = null;
+
+      // === ユーティリティ関数 ===
+
+      /** XSS対策：HTMLエスケープ */
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /** 金額フォーマット */
+      function formatYen(num, showSign = false) {
+        const n = Math.round(Number(num) || 0);
+        const abs = Math.abs(n).toLocaleString('ja-JP');
+        if (n < 0) return `-¥${abs}`;
+        if (showSign && n > 0) return `+¥${abs}`;
+        return `¥${abs}`;
+      }
+
+      /** 回収率計算（投資額0のときはnull） */
+      function calcRecoveryRate(invest, ret) {
+        if (!invest || invest <= 0) return null;
+        return (ret / invest) * 100;
+      }
+
+      /** 回収率フォーマット */
+      function formatRate(rate) {
+        if (rate === null || Number.isNaN(rate)) return '-';
+        return `${rate.toFixed(1)}%`;
+      }
+
+      /** 天気アイコン判定：100%以上=☀️、100%未満=🌧️、投資0=ー */
+      function getWeather(rate) {
+        if (rate === null) return { icon: '—', label: '記録なし', cls: 'text-slate-400 bg-slate-800 border-slate-700' };
+        if (rate >= 100) return { icon: '☀️', label: '晴れ (100%+)', cls: 'text-amber-300 bg-amber-500/15 border-amber-500/30' };
+        return { icon: '🌧️', label: '雨 (100%未満)', cls: 'text-sky-300 bg-sky-500/15 border-sky-500/30' };
+      }
+
+      /** 収支に応じたテキストカラー */
+      function getProfitColor(profit) {
+        if (profit > 0) return 'text-emerald-400';
+        if (profit < 0) return 'text-rose-400';
+        return 'text-slate-200';
+      }
+
+      /** カテゴリ情報取得 */
+      function getCategory(id) {
+        return CATEGORIES.find(c => c.id === id) || CATEGORIES[0];
+      }
+
+      /** 今日の日付文字列 (YYYY-MM-DD) */
+      function getTodayString() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      /** トースト表示 */
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colors = {
+          success: 'bg-emerald-600/95 border-emerald-400/50 text-white',
+          error: 'bg-rose-600/95 border-rose-400/50 text-white',
+          info: 'bg-slate-800/95 border-slate-600 text-slate-100',
+        };
+        el.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs font-semibold fade-in ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2400);
+      }
+
+      /** 確認モーダル表示 */
+      function openConfirm(title, message, onOk) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        confirmCallback = onOk;
+        document.getElementById('confirmModal').classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        document.getElementById('confirmModal').classList.add('hidden');
+        confirmCallback = null;
+      }
+
+      /** 集計ヘルパー */
+      function summarize(list) {
+        let invest = 0;
+        let ret = 0;
+        list.forEach(r => {
+          invest += Number(r.invest) || 0;
+          ret += Number(r.returnAmount) || 0;
+        });
+        const profit = ret - invest;
+        const rate = calcRecoveryRate(invest, ret);
+        const weather = getWeather(rate);
+        return { count: list.length, invest, ret, profit, rate, weather };
+      }
+
+      // === localStorage 読み書き ===
+      function loadRecords() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            records = [];
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            records = parsed.filter(r => r && r.id && r.date && r.category);
+          }
+        } catch (e) {
+          console.error('データ読み込み失敗:', e);
+          records = [];
+        }
+      }
+
+      function saveRecords() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        } catch (e) {
+          console.error('データ保存失敗:', e);
+          showToast('保存に失敗しました（容量上限等）', 'error');
+        }
+      }
+
+      // === UI初期化 ===
+      function renderCategorySelector() {
+        const container = document.getElementById('categorySelector');
+        const current = document.getElementById('inputCategory').value;
+        container.innerHTML = CATEGORIES.map(cat => {
+          const isSelected = cat.id === current;
+          const activeStyle = isSelected
+            ? 'ring-2 ring-sky-500 bg-slate-800 border-sky-500/60 text-white'
+            : 'bg-slate-900/70 border-slate-700/70 text-slate-300 hover:bg-slate-800/80';
+          return `
+            <button type="button" data-cat="${cat.id}"
+              class="cat-select-btn flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${activeStyle}">
+              <span>${cat.icon}</span>
+              <span class="truncate">${escapeHtml(cat.name)}</span>
+            </button>
+          `;
+        }).join('');
+
+        container.querySelectorAll('.cat-select-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('inputCategory').value = btn.dataset.cat;
+            renderCategorySelector();
+          });
+        });
+      }
+
+      function updateFormPreview() {
+        const invest = Math.max(0, Number(document.getElementById('inputInvest').value) || 0);
+        const ret = Math.max(0, Number(document.getElementById('inputReturn').value) || 0);
+        const profit = ret - invest;
+        const rate = calcRecoveryRate(invest, ret);
+        const weather = getWeather(rate);
+
+        const profitEl = document.getElementById('previewProfit');
+        profitEl.textContent = formatYen(profit, true);
+        profitEl.className = `font-bold tabular-nums ${getProfitColor(profit)}`;
+
+        document.getElementById('previewRate').textContent = formatRate(rate);
+        document.getElementById('previewWeather').textContent = rate === null ? '' : weather.icon;
+      }
+
+      function updateQuickSummary() {
+        const s = summarize(records);
+        const profitEl = document.getElementById('quickProfit');
+        profitEl.textContent = formatYen(s.profit, true);
+        profitEl.className = `text-3xl font-extrabold tracking-tight tabular-nums mb-4 ${getProfitColor(s.profit)}`;
+
+        document.getElementById('quickInvest').textContent = formatYen(s.invest);
+        document.getElementById('quickReturn').textContent = formatYen(s.ret);
+        document.getElementById('quickRate').textContent = formatRate(s.rate);
+
+        const badge = document.getElementById('quickWeatherBadge');
+        badge.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border ${s.weather.cls}`;
+        badge.innerHTML = `<span>${s.weather.icon}</span><span>${s.rate === null ? 'データなし' : (s.rate >= 100 ? '晴れ' : '雨')}</span>`;
+      }
+
+      function updateTabButtons() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const active = btn.dataset.tab === currentTab;
+          btn.className = `tab-btn flex-1 min-w-[80px] py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+            active
+              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+          }`;
+        });
+        document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+          const active = btn.dataset.tab === currentTab;
+          btn.className = `mobile-tab-btn flex flex-col items-center gap-0.5 py-1.5 px-3 rounded-xl text-[10px] font-bold transition ${
+            active ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400'
+          }`;
+        });
+      }
+
+      // === フォーム操作 ===
+      function resetForm() {
+        document.getElementById('editId').value = '';
+        document.getElementById('inputDate').value = getTodayString();
+        document.getElementById('inputInvest').value = '';
+        document.getElementById('inputReturn').value = '';
+        document.getElementById('inputMemo').value = '';
+        document.getElementById('formTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span>新規収支を登録`;
+        document.getElementById('btnSubmit').textContent = '登録する';
+        document.getElementById('btnCancelEdit').classList.add('hidden');
+        updateFormPreview();
+      }
+
+      function startEditRecord(id) {
+        const target = records.find(r => r.id === id);
+        if (!target) return;
+        document.getElementById('editId').value = target.id;
+        document.getElementById('inputDate').value = target.date;
+        document.getElementById('inputCategory').value = target.category;
+        document.getElementById('inputInvest').value = target.invest;
+        document.getElementById('inputReturn').value = target.returnAmount;
+        document.getElementById('inputMemo').value = target.memo || '';
+        document.getElementById('formTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span>収支データを編集`;
+        document.getElementById('btnSubmit').textContent = '更新を保存';
+        document.getElementById('btnCancelEdit').classList.remove('hidden');
+        renderCategorySelector();
+        updateFormPreview();
+        document.getElementById('formSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function deleteRecord(id) {
+        openConfirm('記録の削除', 'この収支記録を削除しますか？この操作は取り消せません。', () => {
+          records = records.filter(r => r.id !== id);
+          saveRecords();
+          renderAll();
+          showToast('記録を削除しました', 'info');
+        });
+      }
+
+      // === 各タブのレンダリング ===
+
+      function renderDailyView(container) {
+        // 年月の選択肢を生成
+        const yearsSet = new Set(records.map(r => Number(r.date.slice(0, 4))));
+        yearsSet.add(new Date().getFullYear());
+        yearsSet.add(2027);
+        const years = Array.from(yearsSet).sort((a, b) => b - a);
+
+        const ymPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+        const monthRecords = records
+          .filter(r => r.date.startsWith(ymPrefix))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+        const mSum = summarize(monthRecords);
+
+        // 日ごとに集計（カレンダー用）
+        const dayMap = {};
+        monthRecords.forEach(r => {
+          const dayNum = Number(r.date.slice(8, 10));
+          if (!dayMap[dayNum]) dayMap[dayNum] = [];
+          dayMap[dayNum].push(r);
+        });
+
+        const firstDay = new Date(selectedYear, selectedMonth - 1, 1).getDay(); // 0=日
+        const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+
+        let calCells = '';
+        for (let i = 0; i < firstDay; i++) {
+          calCells += `<div class="min-h-[54px] sm:min-h-[68px] rounded-xl bg-slate-900/20"></div>`;
+        }
+        for (let d = 1; d <= daysInMonth; d++) {
+          const list = dayMap[d];
+          if (list) {
+            const ds = summarize(list);
+            const profitShort = Math.abs(ds.profit) >= 10000
+              ? `${ds.profit > 0 ? '+' : ''}${(ds.profit / 10000).toFixed(1)}万`
+              : `${ds.profit > 0 ? '+' : ''}${ds.profit.toLocaleString()}`;
+            calCells += `
+              <div class="min-h-[54px] sm:min-h-[68px] rounded-xl p-1.5 border flex flex-col justify-between ${ds.rate !== null && ds.rate >= 100 ? 'bg-amber-500/10 border-amber-500/30' : 'bg-sky-500/10 border-sky-500/30'}">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold text-slate-300">${d}</span>
+                  <span class="text-xs leading-none">${ds.weather.icon}</span>
+                </div>
+                <div class="text-[9px] sm:text-[10px] font-bold tabular-nums text-right truncate ${getProfitColor(ds.profit)}">${profitShort}</div>
+              </div>
+            `;
+          } else {
+            calCells += `
+              <div class="min-h-[54px] sm:min-h-[68px] rounded-xl p-1.5 border border-slate-800/50 bg-slate-900/40">
+                <span class="text-[10px] text-slate-500">${d}</span>
+              </div>
+            `;
+          }
+        }
+
+        // 一覧HTML
+        const listHtml = monthRecords.length === 0
+          ? `<div class="text-center py-10 text-slate-500 text-xs">この月の収支記録はまだありません。<br>フォームから登録してみましょう！</div>`
+          : monthRecords.map(r => {
+              const cat = getCategory(r.category);
+              const profit = r.returnAmount - r.invest;
+              const rate = calcRecoveryRate(r.invest, r.returnAmount);
+              const w = getWeather(rate);
+              return `
+                <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800/90 hover:border-slate-700 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border ${cat.badgeClass}">
+                      ${cat.icon}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-bold text-slate-200 tabular-nums">${escapeHtml(r.date)}</span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md border ${cat.badgeClass}">${escapeHtml(cat.name)}</span>
+                        <span class="text-xs" title="${w.label}">${w.icon}</span>
+                      </div>
+                      ${r.memo ? `<p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml(r.memo)}</p>` : ''}
+                      <div class="flex items-center gap-3 text-[11px] text-slate-400 mt-1 tabular-nums">
+                        <span>投資 ${formatYen(r.invest)}</span>
+                        <span>回収 ${formatYen(r.returnAmount)}</span>
+                        <span>回収率 <strong class="text-slate-200">${formatRate(rate)}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/80">
+                    <div class="text-base font-extrabold tabular-nums ${getProfitColor(profit)}">${formatYen(profit, true)}</div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-edit="${escapeHtml(r.id)}" class="btn-edit px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition cursor-pointer" title="編集">✏️</button>
+                      <button type="button" data-del="${escapeHtml(r.id)}" class="btn-del px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-xs text-rose-300 transition cursor-pointer" title="削除">🗑️</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('');
+
+        container.innerHTML = `
+          <!-- 年月セレクター＆月間サマリー -->
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <select id="selectDailyYear" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  ${years.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}年</option>`).join('')}
+                </select>
+                <select id="selectDailyMonth" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  ${Array.from({length: 12}, (_, i) => i + 1).map(m => `<option value="${m}" ${m === selectedMonth ? 'selected' : ''}>${m}月</option>`).join('')}
+                </select>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="px-2.5 py-1 rounded-full border font-bold ${mSum.weather.cls}">${mSum.weather.icon} 回収率 ${formatRate(mSum.rate)}</span>
+                <span class="font-extrabold tabular-nums ${getProfitColor(mSum.profit)}">${formatYen(mSum.profit, true)}</span>
+              </div>
+            </div>
+
+            <!-- カレンダーグリッド -->
+            <div>
+              <div class="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold text-slate-400 mb-1.5">
+                <span class="text-rose-400">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-sky-400">土</span>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5">
+                ${calCells}
+              </div>
+            </div>
+          </div>
+
+          <!-- 日別一覧 -->
+          <div class="glass-panel rounded-2xl p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white">${selectedYear}年${selectedMonth}月の履歴 (${monthRecords.length}件)</h3>
+            </div>
+            <div class="space-y-2.5">
+              ${listHtml}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('selectDailyYear').addEventListener('change', (e) => {
+          selectedYear = Number(e.target.value);
+          renderView();
+        });
+        document.getElementById('selectDailyMonth').addEventListener('change', (e) => {
+          selectedMonth = Number(e.target.value);
+          renderView();
+        });
+        container.querySelectorAll('.btn-edit').forEach(b => b.addEventListener('click', () => startEditRecord(b.dataset.edit)));
+        container.querySelectorAll('.btn-del').forEach(b => b.addEventListener('click', () => deleteRecord(b.dataset.del)));
+      }
+
+      function renderMonthlyView(container) {
+        const yearsSet = new Set(records.map(r => Number(r.date.slice(0, 4))));
+        yearsSet.add(new Date().getFullYear());
+        yearsSet.add(2027);
+        const years = Array.from(yearsSet).sort((a, b) => b - a);
+
+        const monthlyStats = [];
+        let maxAbsProfit = 1000;
+        for (let m = 1; m <= 12; m++) {
+          const prefix = `${selectedYear}-${String(m).padStart(2, '0')}`;
+          const s = summarize(records.filter(r => r.date.startsWith(prefix)));
+          if (Math.abs(s.profit) > maxAbsProfit) maxAbsProfit = Math.abs(s.profit);
+          monthlyStats.push({ month: m, ...s });
+        }
+
+        const yearSum = summarize(records.filter(r => r.date.startsWith(`${selectedYear}-`)));
+
+        // シンプルなバーチャートHTML
+        const chartBars = monthlyStats.map(ms => {
+          const pct = Math.min(100, Math.round((Math.abs(ms.profit) / maxAbsProfit) * 100));
+          const barColor = ms.profit > 0 ? 'bg-emerald-500' : (ms.profit < 0 ? 'bg-rose-500' : 'bg-slate-700');
+          return `
+            <div class="flex flex-col items-center gap-1 flex-1 min-w-0">
+              <div class="w-full h-24 flex items-end justify-center bg-slate-900/50 rounded-lg p-1">
+                <div class="w-full max-w-[18px] rounded-t-sm transition-all duration-300 ${barColor}" style="height: ${ms.count ? Math.max(8, pct) : 0}%" title="${ms.month}月: ${formatYen(ms.profit, true)}"></div>
+              </div>
+              <span class="text-[10px] text-slate-400 font-medium">${ms.month}月</span>
+            </div>
+          `;
+        }).join('');
+
+        const rowsHtml = monthlyStats.map(ms => `
+          <tr class="border-b border-slate-800/70 hover:bg-slate-800/30 transition">
+            <td class="py-3 px-2 font-bold text-slate-200 whitespace-nowrap">${ms.month}月</td>
+            <td class="py-3 px-2 text-right tabular-nums text-slate-300 whitespace-nowrap">${formatYen(ms.invest)}</td>
+            <td class="py-3 px-2 text-right tabular-nums text-slate-300 whitespace-nowrap">${formatYen(ms.ret)}</td>
+            <td class="py-3 px-2 text-right tabular-nums font-bold whitespace-nowrap ${getProfitColor(ms.profit)}">${formatYen(ms.profit, true)}</td>
+            <td class="py-3 px-2 text-right tabular-nums text-slate-200 whitespace-nowrap">${formatRate(ms.rate)}</td>
+            <td class="py-3 px-2 text-center text-sm">${ms.weather.icon}</td>
+          </tr>
+        `).join('');
+
+        container.innerHTML = `
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-white">月別収支レポート</h3>
+                <select id="selectMonthlyYear" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  ${years.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}年</option>`).join('')}
+                </select>
+              </div>
+              <span class="px-2.5 py-1 rounded-full border text-xs font-bold ${yearSum.weather.cls}">
+                ${yearSum.weather.icon} 年間 ${formatYen(yearSum.profit, true)} (${formatRate(yearSum.rate)})
+              </span>
+            </div>
+
+            <!-- 月別グラフ -->
+            <div class="flex items-end gap-1.5 pt-2">
+              ${chartBars}
+            </div>
+
+            <!-- 月別テーブル -->
+            <div class="overflow-x-auto no-scrollbar">
+              <table class="w-full text-xs text-left">
+                <thead>
+                  <tr class="text-[11px] text-slate-400 border-b border-slate-700/80">
+                    <th class="py-2 px-2">月</th>
+                    <th class="py-2 px-2 text-right">投資額</th>
+                    <th class="py-2 px-2 text-right">回収額</th>
+                    <th class="py-2 px-2 text-right">収支</th>
+                    <th class="py-2 px-2 text-right">回収率</th>
+                    <th class="py-2 px-2 text-center">天気</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('selectMonthlyYear').addEventListener('change', (e) => {
+          selectedYear = Number(e.target.value);
+          renderView();
+        });
+      }
+
+      function renderYearlyView(container) {
+        const yearMap = {};
+        records.forEach(r => {
+          const y = r.date.slice(0, 4);
+          if (!yearMap[y]) yearMap[y] = [];
+          yearMap[y].push(r);
+        });
+        const years = Object.keys(yearMap).sort((a, b) => b.localeCompare(a));
+
+        const rowsHtml = years.length === 0
+          ? `<tr><td colspan="6" class="text-center py-8 text-slate-500">まだデータがありません</td></tr>`
+          : years.map(y => {
+              const s = summarize(yearMap[y]);
+              return `
+                <tr class="border-b border-slate-800/70 hover:bg-slate-800/30 transition">
+                  <td class="py-3.5 px-2 font-bold text-white whitespace-nowrap">${escapeHtml(y)}年 <span class="text-[10px] text-slate-500 font-normal">(${s.count}件)</span></td>
+                  <td class="py-3.5 px-2 text-right tabular-nums text-slate-300 whitespace-nowrap">${formatYen(s.invest)}</td>
+                  <td class="py-3.5 px-2 text-right tabular-nums text-slate-300 whitespace-nowrap">${formatYen(s.ret)}</td>
+                  <td class="py-3.5 px-2 text-right tabular-nums font-bold whitespace-nowrap ${getProfitColor(s.profit)}">${formatYen(s.profit, true)}</td>
+                  <td class="py-3.5 px-2 text-right tabular-nums text-slate-200 whitespace-nowrap">${formatRate(s.rate)}</td>
+                  <td class="py-3.5 px-2 text-center text-sm">${s.weather.icon}</td>
+                </tr>
+              `;
+            }).join('');
+
+        container.innerHTML = `
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white">年別収支レポート</h3>
+            <div class="overflow-x-auto no-scrollbar">
+              <table class="w-full text-xs text-left">
+                <thead>
+                  <tr class="text-[11px] text-slate-400 border-b border-slate-700/80">
+                    <th class="py-2 px-2">年</th>
+                    <th class="py-2 px-2 text-right">投資額</th>
+                    <th class="py-2 px-2 text-right">回収額</th>
+                    <th class="py-2 px-2 text-right">収支</th>
+                    <th class="py-2 px-2 text-right">回収率</th>
+                    <th class="py-2 px-2 text-center">天気</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderLifetimeView(container) {
+        const s = summarize(records);
+        const winCount = records.filter(r => (r.returnAmount - r.invest) > 0).length;
+        const winRate = records.length > 0 ? ((winCount / records.length) * 100).toFixed(1) : '-';
+
+        container.innerHTML = `
+          <div class="glass-panel rounded-2xl p-5 sm:p-6 space-y-6">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-white flex items-center gap-2">🏆 生涯トータル成績</h3>
+              <span class="px-3 py-1 rounded-full border text-xs font-bold ${s.weather.cls}">${s.weather.icon} ${s.weather.label}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
+                <div class="text-xs text-slate-400 mb-1">生涯収支</div>
+                <div class="text-3xl font-extrabold tabular-nums ${getProfitColor(s.profit)}">${formatYen(s.profit, true)}</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
+                <div class="text-xs text-slate-400 mb-1">生涯回収率</div>
+                <div class="text-3xl font-extrabold tabular-nums text-white">${formatRate(s.rate)}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
+                <div class="text-[11px] text-slate-400 mb-1">合計投資</div>
+                <div class="text-sm font-bold text-slate-200 tabular-nums">${formatYen(s.invest)}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
+                <div class="text-[11px] text-slate-400 mb-1">合計回収</div>
+                <div class="text-sm font-bold text-slate-200 tabular-nums">${formatYen(s.ret)}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
+                <div class="text-[11px] text-slate-400 mb-1">総記録数</div>
+                <div class="text-sm font-bold text-slate-200 tabular-nums">${s.count}件</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
+                <div class="text-[11px] text-slate-400 mb-1">勝率（プラス件数）</div>
+                <div class="text-sm font-bold text-slate-200 tabular-nums">${winRate}%</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderCategoryView(container) {
+        const totalInvest = records.reduce((acc, r) => acc + (Number(r.invest) || 0), 0);
+
+        const cardsHtml = CATEGORIES.map(cat => {
+          const list = records.filter(r => r.category === cat.id);
+          const s = summarize(list);
+          const share = totalInvest > 0 ? ((s.invest / totalInvest) * 100).toFixed(1) : '0.0';
+          return `
+            <div class="p-4 rounded-2xl bg-slate-900/70 border border-slate-800/90 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center text-base border ${cat.badgeClass}">${cat.icon}</span>
+                  <div>
+                    <div class="text-xs font-bold text-white">${escapeHtml(cat.name)}</div>
+                    <div class="text-[10px] text-slate-400">${s.count}件 / 投資割合 ${share}%</div>
+                  </div>
+                </div>
+                <span class="text-base" title="${s.weather.label}">${s.weather.icon}</span>
+              </div>
+
+              <!-- 投資割合バー -->
+              <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300" style="width: ${share}%; background-color: ${cat.color};"></div>
+              </div>
+
+              <div class="flex items-end justify-between pt-1">
+                <div class="text-[11px] text-slate-400 space-y-0.5 tabular-nums">
+                  <div>投資: <span class="text-slate-200">${formatYen(s.invest)}</span></div>
+                  <div>回収: <span class="text-slate-200">${formatYen(s.ret)}</span></div>
+                </div>
+                <div class="text-right">
+                  <div class="text-sm font-extrabold tabular-nums ${getProfitColor(s.profit)}">${formatYen(s.profit, true)}</div>
+                  <div class="text-[11px] font-semibold text-slate-300 tabular-nums">回収率 ${formatRate(s.rate)}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white">🎯 種目別（7種）累計集計</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              ${cardsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderView() {
+        const container = document.getElementById('viewContainer');
+        if (currentTab === 'daily') renderDailyView(container);
+        else if (currentTab === 'monthly') renderMonthlyView(container);
+        else if (currentTab === 'yearly') renderYearlyView(container);
+        else if (currentTab === 'lifetime') renderLifetimeView(container);
+        else if (currentTab === 'category') renderCategoryView(container);
+      }
+
+      function renderAll() {
+        updateQuickSummary();
+        updateTabButtons();
+        renderView();
+      }
+
+      // === イベントリスナー登録 ===
+      function bindEvents() {
+        // フォームリアルタイムプレビュー
+        document.getElementById('inputInvest').addEventListener('input', updateFormPreview);
+        document.getElementById('inputReturn').addEventListener('input', updateFormPreview);
+
+        // 編集キャンセル
+        document.getElementById('btnCancelEdit').addEventListener('click', resetForm);
+
+        // フォーム送信（登録・更新）
+        document.getElementById('recordForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const date = document.getElementById('inputDate').value;
+          const category = document.getElementById('inputCategory').value;
+          const invest = Math.max(0, Math.floor(Number(document.getElementById('inputInvest').value) || 0));
+          const returnAmount = Math.max(0, Math.floor(Number(document.getElementById('inputReturn').value) || 0));
+          const memo = document.getElementById('inputMemo').value.trim();
+          const editId = document.getElementById('editId').value;
+
+          if (!date) {
+            showToast('日付を選択してください', 'error');
+            return;
+          }
+
+          if (editId) {
+            const idx = records.findIndex(r => r.id === editId);
+            if (idx !== -1) {
+              records[idx] = { ...records[idx], date, category, invest, returnAmount, memo };
+              showToast('収支データを更新しました');
+            }
+          } else {
+            const newRecord = {
+              id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              date,
+              category,
+              invest,
+              returnAmount,
+              memo,
+            };
+            records.push(newRecord);
+            showToast('収支データを登録しました');
+          }
+
+          // 登録した年月に自動フォーカス
+          selectedYear = Number(date.slice(0, 4));
+          selectedMonth = Number(date.slice(5, 7));
+
+          saveRecords();
+          resetForm();
+          renderAll();
+        });
+
+        // タブ切り替え（PC & スマホ）
+        document.querySelectorAll('[data-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            currentTab = btn.dataset.tab;
+            renderAll();
+          });
+        });
+
+        // サマリーコピー（document.execCommandを使用）
+        document.getElementById('btnCopySummary').addEventListener('click', () => {
+          const s = summarize(records);
+          const text = [
+            `【ギャンブル収支サマリー（2027年版）】`,
+            `生涯収支: ${formatYen(s.profit, true)} ${s.weather.icon}`,
+            `回収率: ${formatRate(s.rate)}`,
+            `投資合計: ${formatYen(s.invest)}`,
+            `回収合計: ${formatYen(s.ret)}`,
+            `総記録数: ${s.count}件`,
+          ].join('\n');
+
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('収支サマリーをコピーしました');
+          } catch (err) {
+            showToast('コピーに失敗しました', 'error');
+          }
+          document.body.removeChild(ta);
+        });
+
+        // データ管理モーダル
+        const dataModal = document.getElementById('dataModal');
+        document.getElementById('btnOpenDataModal').addEventListener('click', () => dataModal.classList.remove('hidden'));
+        document.getElementById('btnCloseDataModal').addEventListener('click', () => dataModal.classList.add('hidden'));
+        dataModal.addEventListener('click', (e) => {
+          if (e.target === dataModal) dataModal.classList.add('hidden');
+        });
+
+        // JSONエクスポート
+        document.getElementById('btnExportJson').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `gambling_ledger_backup_${getTodayString()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('JSONファイルをエクスポートしました');
+        });
+
+        // JSONインポート
+        document.getElementById('inputImportJson').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const imported = JSON.parse(ev.target.result);
+              if (!Array.isArray(imported)) throw new Error('不正な形式');
+              const valid = imported.filter(r => r && r.date && r.category);
+              openConfirm(
+                'データのインポート',
+                `${valid.length}件のデータを読み込みました。現在のデータに上書きしますか？`,
+                () => {
+                  records = valid.map(r => ({
+                    id: String(r.id || `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+                    date: String(r.date),
+                    category: String(r.category),
+                    invest: Math.max(0, Number(r.invest) || 0),
+                    returnAmount: Math.max(0, Number(r.returnAmount) || 0),
+                    memo: String(r.memo || ''),
+                  }));
+                  saveRecords();
+                  renderAll();
+                  dataModal.classList.add('hidden');
+                  showToast('データをインポートしました');
+                }
+              );
+            } catch (err) {
+              showToast('JSONの読み込みに失敗しました', 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        // リセット確認
+        document.getElementById('btnAskReset').addEventListener('click', () => {
+          openConfirm(
+            'すべてのデータを削除',
+            '保存されているすべての収支データを完全に削除します。よろしいですか？',
+            () => {
+              records = [];
+              saveRecords();
+              renderAll();
+              dataModal.classList.add('hidden');
+              showToast('すべてのデータをリセットしました', 'info');
+            }
+          );
+        });
+
+        // 確認モーダルボタン
+        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
+        document.getElementById('btnConfirmOk').addEventListener('click', () => {
+          if (typeof confirmCallback === 'function') confirmCallback();
+          closeConfirm();
+        });
+      }
+
+      // === 起動処理 ===
+      loadRecords();
+      document.getElementById('inputDate').value = getTodayString();
+      renderCategorySelector();
+      bindEvents();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
